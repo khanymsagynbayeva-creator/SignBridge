@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict');
+const {normalizeHand,poseDistance,predict}=require('../gesture_core.js');
+// Synthetic landmarks: a wrist and 20 artificial points, not natural signs.
+function pose(offset){const p=[];for(let i=0;i<21;i++)p.push({x:.25+i*.008+offset*Math.sin(i),y:.40-i*.010,z:i*.004});return p;}
+const a=normalizeHand(pose(0));
+assert.equal(a.length,63);assert.ok(a.every(Number.isFinite));
+assert.equal(poseDistance(a,a),0);
+const shifted=pose(0).map(v=>({...v,x:v.x+.12,y:v.y+.08}));
+assert.ok(poseDistance(a,normalizeHand(shifted))<.0001);
+const b=normalizeHand(pose(.04));
+const gestures=[{label:'A',phrase:'Hello!',samples:[a,a]},{label:'B',phrase:'Please wait.',samples:[b,b]}];
+assert.equal(predict(a,gestures).label,'A');
+assert.equal(predict(b,gestures).label,'B');
+assert.equal(predict(a,gestures,.00001).label,'A');
+assert.equal(predict([],gestures),null);
+assert.equal(predict(a,[]),null);
+console.log('PASS: feature extraction, translation invariance, matcher, empty set');
+const {normalizePose,validVector}=require('../gesture_core.js');
+const left=pose(0),right=pose(.04).map(p=>({...p,x:p.x+.25}));
+const L=[{categoryName:'Left'}],R=[{categoryName:'Right'}];
+const both=normalizePose([left,right],[L,R]);
+assert.equal(both.length,132); assert.ok(validVector(both));
+assert.deepEqual(normalizePose([right,left],[R,L]),both);
+assert.deepEqual(normalizePose([left],[L]),a);
+assert.equal(normalizePose([left,right],[L,L]),null);
+assert.equal(poseDistance(a,both),Infinity);
+const moved=normalizePose([left,right.map(p=>({...p,x:p.x+.15}))],[L,R]);
+assert.ok(poseDistance(both,moved)>0);
+const translated=normalizePose([left,right].map(hand=>hand.map(p=>({...p,x:p.x+.1,y:p.y+.1}))),[L,R]);
+assert.ok(poseDistance(both,translated)<.0001);
+const mixed=[...gestures,{label:'Dual',phrase:'Two hands',samples:[both,both]}];
+assert.equal(predict(both,mixed).label,'Dual');
+assert.equal(predict(a,mixed).label,'A');
+assert.equal(predict(both,gestures),null);
+assert.equal(predict(a,[mixed[2]]),null);
+console.log('PASS: two-hand ordering, geometry, translation, legacy compatibility, isolated matching');
